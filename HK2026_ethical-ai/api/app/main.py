@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
 import time
@@ -19,6 +18,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, ge
 from psycopg.conninfo import make_conninfo
 from psycopg.errors import DeadlockDetected, SerializationFailure
 from psycopg_pool import AsyncConnectionPool
+from pydantic_core import from_json
 from urllib3 import PoolManager, Timeout
 
 from . import hklib
@@ -335,7 +335,7 @@ async def ingest_batch(request: Request):
             else:
                 started = time.perf_counter()
                 received_at = now()
-                raw = json.loads(body)
+                raw = from_json(body, allow_inf_nan=False, cache_strings="keys")
     except (ValueError, RecursionError, TimeoutError):
         pass
     del body

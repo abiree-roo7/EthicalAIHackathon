@@ -1,8 +1,6 @@
 """Accept a batch and commission durable replication in one database transaction."""
 
 from collections import Counter
-from csv import writer
-from io import StringIO
 from time import perf_counter
 from uuid import UUID
 
@@ -15,15 +13,13 @@ from ..domain.ingestion import CODES, UUID_PATTERN, timestamp as parse_timestamp
 
 EVENT_COPY = """COPY events(log_id,batch_id,event_ts,source_type,source_node,src_ip_pseudo,
 dst_ip_pseudo,subject_pseudo,actor_pseudo,action,status,event_type,content_masked,leaf_index,leaf_hash)
-FROM STDIN WITH (FORMAT CSV)"""
-INDEX_COPY = """COPY evidence_index(batch_id,leaf_index,log_id,src_ip_pseudo,dst_ip_pseudo,leaf_hash,subject_pseudo)
-FROM STDIN WITH (FORMAT CSV)"""
-
-
-def csv_bytes(rows):
-    buf = StringIO(newline="")
-    writer(buf).writerows(rows)
-    return buf.getvalue().encode("utf-8")
+FROM STDIN"""
+# PostgreSQL can copy its own freshly inserted rows into the lasting proof index.
+# Restrict the timeseries scan to this transaction's exact timestamp and batch.
+INDEX_INSERT = """INSERT INTO evidence_index(batch_id,leaf_index,log_id,src_ip_pseudo,dst_ip_pseudo,
+leaf_hash,subject_pseudo)
+SELECT batch_id,leaf_index,log_id,src_ip_pseudo,dst_ip_pseudo,leaf_hash,subject_pseudo
+FROM events WHERE batch_id=%s AND received_at=transaction_timestamp()"""
 
 
 async def copy_rows(conn, statement, payload):
@@ -56,7 +52,7 @@ class Ingestion:
         self.metrics.batches.labels(result="rejected").inc()
 
     def prepare(self, batch, leaves):
-        """CPU work and CSV generation require neither a connection nor a chain lock."""
+        """CPU work and COPY formatting require neither a connection nor a chain lock."""
         batch_text = batch["batch_id"].lower()
         hashes = [leaf.hex() for leaf in leaves]
         redactions, pseudonyms, counts = {}, {}, Counter()
@@ -67,7 +63,7 @@ class Ingestion:
                 item = pseudonyms[value] = self.privacy.pseudo(value)
             return item
 
-        archived, hot, index, private = [], [], [], []
+        archived, hot, private = [], [], []
         for i, (event, leaf) in enumerate(zip(batch["logs"], hashes)):
             masked, plaintext = self.privacy.prepare(event, redactions, counts)
             subject = pseudo(event["subject_id"])
@@ -86,15 +82,17 @@ class Ingestion:
             timestamp = event["timestamp"].upper()
             if not timestamp.endswith("Z"):
                 timestamp = stamp(parse_timestamp(timestamp))
-            hot.append((log_id, batch_text, timestamp, event["source_type"], node, src, dst,
-                        subject, actor, action, event["status"], event["event_type"], masked, i, leaf))
-            index.append((batch_text, i, log_id, src, dst, leaf, subject))
+            # Every column is a UUID, timestamp, hex digest, enum, integer or fixed mask.
+            # No free text may enter the tab-delimited COPY stream.
+            hot.append("\t".join((log_id, batch_text, timestamp, event["source_type"], node, src, dst,
+                                  subject, actor, action, str(event["status"]), event["event_type"],
+                                  masked, str(i), leaf)) + "\n")
         return (hklib.merkle_root(leaves), hashes, archived, private,
-                csv_bytes(hot), csv_bytes(index), counts)
+                "".join(hot).encode("ascii"), counts)
 
     async def accept(self, batch, difficulty, prepared):
         batch_id = UUID(batch["batch_id"])
-        root, hashes, archived, private, hot, index, counts = prepared
+        root, hashes, archived, private, hot, counts = prepared
         declared = batch["pow_difficulty"]
         phase = self.metrics.ingestion_phase_seconds.labels
         waiting = perf_counter()
@@ -117,7 +115,9 @@ class Ingestion:
             with phase(phase="event_copy").time():
                 await copy_rows(conn, EVENT_COPY, hot)
             with phase(phase="evidence_copy").time():
-                await copy_rows(conn, INDEX_COPY, index)
+                result = await conn.execute(INDEX_INSERT, (batch_id,))
+                if result.rowcount != len(hashes):
+                    raise RuntimeError("Incomplete evidence index")
             async with conn.pipeline():
                 await conn.execute("INSERT INTO archive_stage(batch_id,body) VALUES (%s,%b)", (batch_id, body))
                 await conn.execute("INSERT INTO replication_jobs(batch_id,node) SELECT %s, unnest(ARRAY['n1','n2','n3'])",

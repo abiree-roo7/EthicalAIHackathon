@@ -1,11 +1,8 @@
 """Store archive objects and manifests through the MinIO SDK."""
 
 import asyncio
-import io
 
 from minio.error import S3Error
-
-from ..hklib import sha256_hex
 
 BUCKET = "logs"
 NODES = ("n1", "n2", "n3")
@@ -31,20 +28,21 @@ class Archive:
 
     def _put(self, node, key, body, replace):
         client = self.clients[node]
-        # A crash can leave an object written while its database job is still pending.
+        # The SDK pinned at 7.2.15 exposes conditional single-part PUT through this
+        # low-level method. Use one atomic create, including on retries after a crash.
+        headers = {"Content-Type": "application/json"}
         if not replace:
-            try:
-                existing = client.stat_object(BUCKET, key)
-            except S3Error as error:
-                if error.code not in {"NoSuchKey", "NoSuchObject", "NotFound"}:
-                    raise
-            else:
-                if self._read(node, key, existing.version_id) != body:
-                    raise ValueError("existing archive bytes differ")
-                return existing.version_id
-        result = client.put_object(BUCKET, key, io.BytesIO(body), len(body), content_type="application/json")
-        if sha256_hex(self._read(node, key, result.version_id)) != sha256_hex(body):
-            raise ValueError("archive write verification failed")
+            headers["If-None-Match"] = "*"
+        try:
+            result = client._put_object(BUCKET, key, body, headers)
+        except S3Error as exc:
+            if replace or exc.code != "PreconditionFailed":
+                raise
+            result = client.stat_object(BUCKET, key)
+        if not result.version_id:
+            raise ValueError("Archive versioning is required")
+        if self._read(node, key, result.version_id) != body:
+            raise ValueError("Archive write verification failed")
         return result.version_id
 
     async def latest_versions(self):

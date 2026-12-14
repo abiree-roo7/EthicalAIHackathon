@@ -40,7 +40,8 @@ class Storage:
             )).fetchone()
             async with conn.cursor(row_factory=dict_row) as cur:
                 await cur.execute(
-                    """SELECT j.batch_id,j.queued_at,s.body,c.archive_sha256,c.leaves,c.merkle_root,c.payload_hash
+                    """SELECT j.batch_id,j.queued_at,s.body,c.archive_sha256,
+                              CASE WHEN j.node!='n1' THEN c.leaves END AS leaves,c.merkle_root,c.payload_hash
                        FROM replication_jobs j JOIN archive_stage s USING(batch_id) JOIN custody c USING(batch_id)
                        WHERE j.node=%s ORDER BY j.queued_at,j.batch_id LIMIT 16""", (node,),
                 )

@@ -1,4 +1,4 @@
-"""Benchmark signed normal ingestion on the local Lexar API."""
+"""Benchmark signed normal ingestion on the local HK API."""
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -47,15 +47,19 @@ def phase_summary(before, after):
 
 
 def main():
+    global API
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=19443)
+    parser.add_argument("--kit", type=Path, default=KIT)
     parser.add_argument("--rate", type=int, default=15000)
     parser.add_argument("--duration", type=float, default=60)
     parser.add_argument("--workers", type=int, default=32)
-    parser.add_argument("--report", type=Path, default=APP / "load-test-fresh.json")
+    parser.add_argument("--report", type=Path, default=APP.parent / "load-test-fresh.json")
     args = parser.parse_args()
+    API = f"http://127.0.0.1:{args.port}"
     if not 500 <= args.rate <= 15000 or not 1 <= args.duration <= 60 or not 1 <= args.workers <= 32:
         parser.error("Choose 500–15,000 events/s, 1–60 seconds, and 1–32 workers")
-    gen = runpy.run_path(str(KIT / "generator-dev/hk2026_generator.py"))
+    gen = runpy.run_path(str(args.kit / "generator-dev/hk2026_generator.py"))
     key = gen["derive_dev_private_key"]()
     rate = args.rate / 500
     total = int(rate * args.duration)
