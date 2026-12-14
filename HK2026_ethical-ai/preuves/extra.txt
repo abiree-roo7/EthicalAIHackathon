@@ -1,0 +1,12 @@
+New signed batch 202
+n2 batches version deletion rejected InvalidRequest COMPLIANCE True
+n2 manifests version deletion rejected InvalidRequest COMPLIANCE True
+n3 batches version deletion rejected InvalidRequest COMPLIANCE True
+n3 manifests version deletion rejected InvalidRequest COMPLIANCE True
+conditional first True
+second conditional PreconditionFailed
+Hot retention expired event count 0 fresh preserved 3
+export request with limit=501: 429
+6 repetitions of page 1 in same case [200, 200, 200, 200, 200, 429] s 0.774
+Scan {'suspects': 0, 'sampled': 20000}
+Integrity {'last_verification': '2026-12-14T19:44:44.412545Z', 'incidents': 2, 'open_incidents': 0, 'restorations': 2}

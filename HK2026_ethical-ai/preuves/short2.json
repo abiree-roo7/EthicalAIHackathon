@@ -1,0 +1,58 @@
+{
+  "target_events_per_second": 15000,
+  "target_seconds": 2.0,
+  "batches_sent": 60,
+  "elapsed_seconds": 6.336,
+  "accepted_events_per_second": 4735.2,
+  "http_statuses": {
+    "202": 60
+  },
+  "rejection_causes": {
+    "structure": 0,
+    "pow": 0,
+    "hash": 0,
+    "key": 0,
+    "signature": 0,
+    "clock": 0,
+    "replay": 0
+  },
+  "accepted_client_p99_ms": 820.83,
+  "ingestion_phase_latency": {
+    "admission": {
+      "samples": 60,
+      "mean_ms": 16.44
+    },
+    "prepare": {
+      "samples": 60,
+      "mean_ms": 12.95
+    },
+    "connection_wait": {
+      "samples": 60,
+      "mean_ms": 1.44
+    },
+    "subject_keys": {
+      "samples": 60,
+      "mean_ms": 9.92
+    },
+    "event_copy": {
+      "samples": 60,
+      "mean_ms": 68.83
+    },
+    "evidence_copy": {
+      "samples": 60,
+      "mean_ms": 57.17
+    },
+    "custody_lock": {
+      "samples": 60,
+      "mean_ms": 77.83
+    },
+    "commit": {
+      "samples": 60,
+      "mean_ms": 32.16
+    }
+  },
+  "server_samples": 60,
+  "server_samples_within_50ms": 0,
+  "server_p99_within_50ms": false,
+  "target_met": false
+}

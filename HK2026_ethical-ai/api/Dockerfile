@@ -14,9 +14,9 @@ COPY vendor/wheels/ /wheels/
 COPY api/requirements.txt /srv/requirements.txt
 RUN --network=none pip install --no-cache-dir --no-index --find-links /wheels -r /srv/requirements.txt
 
-COPY api/app/ /srv/app/
-RUN --network=none useradd --system --uid 10001 --no-create-home hk
-USER hk
+# Numeric non-root user also works with an archive extracted under a strict umask.
+COPY --chown=10001:10001 api/app/ db/migrations/ /srv/app/
+USER 10001:10001
 
 EXPOSE 8080
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]

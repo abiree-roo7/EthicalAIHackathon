@@ -63,3 +63,25 @@ def test_ecdsa():
     logs = json.loads(bytes.fromhex(v["signed_bytes_hex"]).decode("utf-8"))
     signature = next(v[k] for k in v if "signature" in k and k.endswith("b64"))
     assert hklib.verify_signature(key, logs, signature)
+
+
+def test_ecdsa_invalid():
+    vector = load("ecdsa-invalid.json")
+    key = hklib.load_public_key(vector["public_key_spki_der_b64"])
+    payload = bytes.fromhex(vector["signed_bytes_hex"])
+    assert not hklib.verify_canonical_signature(key, payload, vector["signature_b64"])
+
+
+def test_malformed_proof_is_invalid():
+    leaves = hklib.merkle_leaves([{"i": i} for i in range(5)])
+    root = hklib.merkle_root(leaves)
+    for idx, leaf in enumerate(leaves):
+        path = hklib.merkle_proof(leaves, idx)
+        assert hklib.verify_merkle_proof(leaf.hex(), path, root)
+        assert not hklib.verify_merkle_proof(leaf.hex(), path[:-1], root)
+        path[0]["position"] = "unknown"
+        assert not hklib.verify_merkle_proof(leaf.hex(), path, root)
+    for bad in (None, [{}], [{"position": "left", "hash": "abc"}]):
+        assert not hklib.verify_merkle_proof(leaves[0].hex(), bad, root)
+    with pytest.raises(ValueError):
+        hklib.merkle_proof(leaves, -1)

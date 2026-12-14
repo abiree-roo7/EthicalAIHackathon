@@ -73,9 +73,16 @@ services:
   storage-init:
     build: *python-build
     image: hk2026-ethical-ai/api:local
-    command: ["python", "-m", "app.init_storage"]
-    environment: *hk-env
-    depends_on: [warm-n1, cold-n2, cold-n3]
+    command: ["python", "-m", "app.bootstrap"]
+    environment:
+      HK_DB_NAME: ${HK_DB_NAME:-hk2026}
+      HK_DB_USER: ${HK_DB_USER:-hk2026}
+      HK_DB_PASSWORD: ${HK_DB_PASSWORD:-change-me-db}
+      HK_GRAFANA_ADMIN_PASSWORD: ${HK_GRAFANA_ADMIN_PASSWORD:-change-me-grafana}
+      HK_MINIO_ROOT_USER: ${HK_MINIO_ROOT_USER:-hk2026admin}
+      HK_MINIO_ROOT_PASSWORD: ${HK_MINIO_ROOT_PASSWORD:-change-me-minio}
+      HK_WORM_RETENTION_DAYS: ${HK_WORM_RETENTION_DAYS:-365}
+    depends_on: [hot, warm-n1, cold-n2, cold-n3]
     networks: [data]
     restart: "no"
 
@@ -229,13 +236,16 @@ services:
       GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
       GF_NEWS_NEWS_FEED_ENABLED: "false"
       HK_DB_NAME: ${HK_DB_NAME:-hk2026}
-      HK_DB_USER: ${HK_DB_USER:-hk2026}
-      HK_DB_PASSWORD: ${HK_DB_PASSWORD:-change-me-db}
+      HK_DB_USER: hk_dashboard_reader
+      HK_DB_PASSWORD: ${HK_GRAFANA_ADMIN_PASSWORD:-change-me-grafana}
     volumes:
       - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - ./monitoring/grafana/jury:/var/lib/grafana/jury:ro   # remplacé par la copie du jury à l'évaluation
-    depends_on: [prometheus, hot]
+    depends_on:
+      prometheus: {condition: service_started}
+      hot: {condition: service_healthy}
+      storage-init: {condition: service_completed_successfully}
     networks: [application, data]
     restart: unless-stopped
     deploy:

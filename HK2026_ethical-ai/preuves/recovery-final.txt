@@ -1,0 +1,11 @@
+fixture changed in disposable N1 True
+N1 automatically repaired in seconds 1.611 correct bytes True
+N1 incident audit [{'action': 'integrity_incident', 'result': 'success'}, {'action': 'restore', 'result': 'success'}]
+N1 latest version ID tracked True
+recovery state {'last_verification': '2026-12-14T19:51:16.127065Z', 'incidents': 3, 'open_incidents': 0, 'restorations': 3}
+N2 down API gauge after seconds 0.42 status degraded
+N2 offline batches [202, 202, 202, 202]
+outstanding jobs [{'node': 'n2', 'n': 4}] stage {'n': 4}
+N2 drained backlog in seconds 2.231 staged {'n': 0}
+archive verification after catchup OK 4
+health after recovery healthy

@@ -115,6 +115,8 @@ def merkle_root(leaves: list[bytes]) -> str:
 
 def merkle_proof(leaves: list[bytes], index: int) -> list[dict[str, str]]:
     """Frères de la feuille `index`, du bas vers le haut ; `position` = place du frère (left/right)."""
+    if not 0 <= index < len(leaves):
+        raise ValueError("invalid Merkle index")
     siblings: list[dict[str, str]] = []
     level = list(leaves)
     while len(level) > 1:
@@ -130,11 +132,19 @@ def merkle_proof(leaves: list[bytes], index: int) -> list[dict[str, str]]:
 
 
 def verify_merkle_proof(leaf_hex: str, siblings: list[dict[str, str]], root_hex: str) -> bool:
-    current = bytes.fromhex(leaf_hex)
-    for sibling in siblings:
-        other = bytes.fromhex(sibling["hash"])
-        current = hashlib.sha256(other + current if sibling["position"] == "left" else current + other).digest()
-    return current.hex() == root_hex
+    try:
+        current = bytes.fromhex(leaf_hex)
+        if len(current) != 32:
+            return False
+        for sibling in siblings:
+            other = bytes.fromhex(sibling["hash"])
+            direction = sibling["position"]
+            if len(other) != 32 or direction not in ("left", "right"):
+                return False
+            current = hashlib.sha256(other + current if direction == "left" else current + other).digest()
+        return hmac.compare_digest(current.hex(), root_hex)
+    except (ValueError, TypeError, KeyError):
+        return False
 
 
 # --- chaîne de garde ----------------------------------------------------------

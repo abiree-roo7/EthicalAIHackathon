@@ -1,0 +1,7 @@
+Added synthetic one-event batches {}
+replication drain seconds 0.014
+population {'n': 831} just-checked age seconds 0.28
+one incorrect byte verified in test object True
+observed incident after s 4.76
+observed correct bytes after s 4.765
+final {'last_verification': '2026-12-14T19:51:26.101632Z', 'incidents': 4, 'open_incidents': 0, 'restorations': 4}

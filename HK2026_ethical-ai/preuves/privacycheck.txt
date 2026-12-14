@@ -1,0 +1,36 @@
+fresh DEV subject 202
+absent X-HK-Role 403
+absent X-HK-Case-ID 403
+absent X-HK-Reason 403
+3 headers 200
+short reason 403
+excessive page 429
+single approval True
+missing audit identity 403
+lookup log_id 200
+lookup batch_id 200
+merkle proofs (including odd leaf) True
+lookup src_ip_pseudo 200
+lookup dst_ip_pseudo 200
+lookup leaf_hash 200
+lookup archive_sha256 200
+lookup payload_hash 200
+lookup merkle_root 200
+lookup current_hash 200
+decryption to requested IPs only True
+erasure unauthorized 403 403 privacy status {'erased': False}
+erasure authorized 200 privacy status {'erased': True}
+erased True retained proof True
+second subject readable True
+erased row {'n': 1} still same bytes True
+audit endpoint 200
+audit details [{'action': 'erase', 'result': 'denied', 'n': 2}, {'action': 'erase', 'result': 'success', 'n': 1}, {'action': 'export', 'result': 'allowed', 'n': 14}, {'action': 'forensic_decrypt', 'result': 'allowed', 'n': 2}, {'action': 'forensic_denied', 'result': 'denied', 'n': 7}, {'action': 'forensic_search', 'result': 'allowed', 'n': 14}]
+journal check 200
+metrics-required 14 / 14 missing []
+metrics-dashboard 15 / 15 missing []
+['hk_chain_valid{chain="custody"} 1.0', 'hk_chain_valid{chain="audit"} 1.0']
+sample 03 exporter expression {'suspects': 0, 'sampled': 8}
+projection changing ONLY marker prefix {'suspects': 0, 'sampled': 8}
+sample 03 clear values in hot, archive or api log 0
+sample 03 DEV markers in hot archive or api log 0
+timescale [{'proc_name': 'policy_retention', 'last_run_status': 'Failed'}]

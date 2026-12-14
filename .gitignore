@@ -1,0 +1,6 @@
+phase1-reports/
+HK2026_*.zip
+HK2026_*.sha256
+load-test-fresh.json
+**/__pycache__/
+**/.pytest_cache/

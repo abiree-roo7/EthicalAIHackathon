@@ -9,7 +9,10 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from pydantic_core import to_json
+
 from .. import hklib
+from .privacy import inspect_text, is_ip
 
 B64 = r"^[A-Za-z0-9+/]+={0,2}$"
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$")
@@ -57,6 +60,9 @@ class Event(BaseModel):
         return identifier(value)
 
 
+EVENT_KEYS = tuple(sorted(Event.model_fields))
+
+
 class Batch(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -102,7 +108,7 @@ class RateWindow:
         return difficulty
 
 
-def validate(raw, difficulty, fingerprint, metrics, received_at):
+def validate(raw, difficulty, fingerprint, metrics, received_at, public_key=None):
     try:
         batch = Batch.model_validate(raw)
     except ValidationError:
@@ -110,26 +116,30 @@ def validate(raw, difficulty, fingerprint, metrics, received_at):
     try:
         for field in (batch.source_module, batch.pow_challenge):
             field.encode("utf-8")
-        if "\x00" in batch.source_module:
+        if (not batch.source_module.isprintable() or is_ip(batch.source_module)
+                or inspect_text(batch.source_module)
+                or any(batch.source_module in (e.subject_id, e.actor, e.src_ip, e.dst_ip) for e in batch.logs)):
             return "structure", None
         valid_pow = hklib.pow_ok(batch.pow_challenge, batch.payload_hash, batch.pow_nonce, difficulty)
-    except UnicodeError:
+    except (UnicodeError, ValueError):
         return "structure", None
     metrics.pow_validations.labels(result="accepted" if valid_pow else "rejected").inc()
     if not valid_pow:
         return "pow", None
     try:
-        encoded_events = [hklib.canonical_json(event) for event in raw["logs"]]
+        # The validated schema is flat and contains only strings and integers.
+        # Use the same compact UTF-8 bytes for the array hash, signature and leaves.
+        encoded_events = [to_json({name: event[name] for name in EVENT_KEYS}) for event in raw["logs"]]
         canonical_logs = b"[" + b",".join(encoded_events) + b"]"
         digest = hklib.sha256_hex(canonical_logs)
-    except UnicodeError:
+    except (UnicodeError, ValueError):
         return "structure", None
     if digest != batch.payload_hash:
         return "hash", None
     try:
         if hklib.key_fingerprint(batch.public_key) != fingerprint:
             return "key", None
-        key = hklib.load_public_key(batch.public_key)
+        key = public_key or hklib.load_public_key(batch.public_key)
     except ValueError:
         return "key", None
     if not hklib.verify_canonical_signature(key, canonical_logs, batch.signature):

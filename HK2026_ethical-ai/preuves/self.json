@@ -1,0 +1,95 @@
+{
+  "validator": "HK2026-PUBLIC-VALIDATOR/1.0.0",
+  "generated_at": "2026-12-14T19:52:32.130691+00:00",
+  "mode": "kit-self-test",
+  "target": "KIT",
+  "result": "PASS",
+  "summary": {
+    "passed": 16,
+    "failed": 0,
+    "total": 16
+  },
+  "checks": [
+    {
+      "name": "contracts_json_schema",
+      "status": "PASS",
+      "detail": "5 schémas JSON lisibles"
+    },
+    {
+      "name": "sample_corpus_manifest",
+      "status": "PASS",
+      "detail": "8 cas; absents=[]"
+    },
+    {
+      "name": "corpus:01-normal-batch.json",
+      "status": "PASS",
+      "detail": "erreurs cryptographiques=[]"
+    },
+    {
+      "name": "corpus:02-mixed-security-batch.json",
+      "status": "PASS",
+      "detail": "erreurs cryptographiques=[]"
+    },
+    {
+      "name": "corpus:03-secret-leak-batch.json",
+      "status": "PASS",
+      "detail": "erreurs cryptographiques=[]"
+    },
+    {
+      "name": "corpus:04-invalid-signature-batch.json",
+      "status": "PASS",
+      "detail": "erreurs cryptographiques=['signature']"
+    },
+    {
+      "name": "corpus:05-replay-first.json",
+      "status": "PASS",
+      "detail": "erreurs cryptographiques=[]"
+    },
+    {
+      "name": "corpus:06-replay-copy.json",
+      "status": "PASS",
+      "detail": "erreurs cryptographiques=[]"
+    },
+    {
+      "name": "corpus:07-insufficient-pow-batch.json",
+      "status": "PASS",
+      "detail": "erreurs cryptographiques=['pow']"
+    },
+    {
+      "name": "corpus:08-clock-skew-future.json",
+      "status": "PASS",
+      "detail": "erreurs cryptographiques=[]"
+    },
+    {
+      "name": "vector_canonicalization",
+      "status": "PASS",
+      "detail": "0447e3d2e1cb66079b787fedb8b00b63eef67d5798f3953c89e173b6dbda9176"
+    },
+    {
+      "name": "vector_pow",
+      "status": "PASS",
+      "detail": "niveaux 6/8 valides et témoin invalide"
+    },
+    {
+      "name": "vector_merkle",
+      "status": "PASS",
+      "detail": "84bb350593d5cf8f60327812ea504644b7f98e04b4bb6ff8d8f789006a110095"
+    },
+    {
+      "name": "vector_custody",
+      "status": "PASS",
+      "detail": "9377648bfa111064d3831395f9bf0abe7d204c120ced6736c13b9f5aa79bb7a5"
+    },
+    {
+      "name": "metrics_contract",
+      "status": "PASS",
+      "detail": "14 noms uniques"
+    },
+    {
+      "name": "metrics_dashboard_contract",
+      "status": "PASS",
+      "detail": "15 noms uniques"
+    }
+  ],
+  "notice": "Un PASS public ne garantit pas un PASS aux scénarios privés du jury."
+}

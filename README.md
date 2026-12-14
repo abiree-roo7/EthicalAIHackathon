@@ -1,5 +1,18 @@
 # Ethical AI Hackathon — HK 2026 Phase 1
 
+## Phase 1 verification branch
+
+The working submission is [HK2026_ethical-ai](HK2026_ethical-ai/). Start with the [French jury guide](JURY.md) and [measured evidence](HK2026_ethical-ai/PREUVES.md). The original planning notes follow below. Development-only files and older load reports are in [development](development/).
+
+From the repository root in Windows CMD with the kit images available, run the following on the local DEV stack. The first command preserves existing volumes, starts the services, writes the eight synthetic cases and checks the public contracts. The second also checks the evidence checklist.
+
+```cmd
+python phase1_check.py --start --corpus
+python phase1_check.py --final
+```
+
+The live public validator passed all 11 checks. The final evidence checklist remains open. The measured short run reached 4,735 events per second on two CPUs and missed the Phase 1 latency and throughput targets.
+
 Build **Chronique de confiance**, a local system that turns signed batches of synthetic logs into verifiable forensic evidence. It must remove secrets before storage, survive archive failures, and erase a person's readable data by destroying their encryption key while preserving the evidence chain. Phase 1 runs for **14 h 30**. The top five teams advance.
 
 The [official subject](Phase%201%20HK_2026/SUJET.md), [competition rules](Phase%201%20HK_2026/REGLEMENT.md), and [kit guide](Phase%201%20HK_2026/KIT/README.md) govern the submission. The work split, module layout, and storage design below are the proposed team plan.
