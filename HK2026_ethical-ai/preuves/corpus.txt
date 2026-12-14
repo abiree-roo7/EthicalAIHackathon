@@ -1,0 +1,36 @@
+negative ECDSA rejected True
+window 20,000 ->20,001 -> expired: 6 8 6
+health-response 200 schema OK
+storage-status 200 schema OK
+before exporter {'suspects': 0, 'sampled': 0}
+01-normal-batch.json 202 accepted True
+02-mixed-security-batch.json 202 accepted True
+03-secret-leak-batch.json 202 accepted True
+exporter after 03 {'suspects': 0, 'sampled': 43}
+03 mask tokens [{'content_masked': '[REDACTED:cookie]', 'count': 2}, {'content_masked': '[REDACTED:key]', 'count': 2}, {'content_masked': '[REDACTED:password]', 'count': 2}, {'content_masked': '[REDACTED:token]', 'count': 2}]
+04-invalid-signature-batch.json 403 signature True
+05-replay-first.json 202 accepted True
+06-replay-copy.json 409 replay True
+07-insufficient-pow-batch.json 429 pow True
+08-clock-skew-future.json 422 clock True
+queue drained after last request (s) 0.135
+hot/custody/rejections counts {'ev': 49, 'batches': 4, 'refused': 4}
+rejection causes [{'cause': 'signature', 'http_code': 403, 'n': 1}, {'cause': 'pow', 'http_code': 429, 'n': 1}, {'cause': 'clock', 'http_code': 422, 'n': 1}, {'cause': 'replay', 'http_code': 409, 'n': 1}]
+original and stored leaf/root/chain {'declared': 6, 'stored': 6, 'leaves_and_root': True, 'matches_input': True, 'matches_database': True} same bytes True True matching manifests True leaks in private fields 0 rows 10 stored-ms 155
+original and stored leaf/root/chain {'declared': 6, 'stored': 6, 'leaves_and_root': True, 'matches_input': True, 'matches_database': True} same bytes True True matching manifests True leaks in private fields 0 rows 25 stored-ms 173
+original and stored leaf/root/chain {'declared': 6, 'stored': 6, 'leaves_and_root': True, 'matches_input': True, 'matches_database': True} same bytes True True matching manifests True leaks in private fields 0 rows 8 stored-ms 179
+original and stored leaf/root/chain {'declared': 6, 'stored': 6, 'leaves_and_root': True, 'matches_input': True, 'matches_database': True} same bytes True True matching manifests True leaks in private fields 0 rows 6 stored-ms 103
+stage {'n': 0}
+versioning N1 Enabled
+n2 lock (365, 'Days') ['COMPLIANCE', 'COMPLIANCE']
+n3 lock (365, 'Days') ['COMPLIANCE', 'COMPLIANCE']
+rejected only [(0, 0, 0), (0, 0, 0), (0, 0, 0)]
+bad work plus hash (429, 'pow')
+structure plus work (422, 'structure')
+changed log (422, 'hash')
+unknown valid key (403, 'key')
+past clock (422, 'clock')
+8 declared at quiet traffic (202, 'accepted') {'declared': 8, 'stored': 8, 'leaves_and_root': True, 'matches_input': True, 'matches_database': True}
+server verify before authorization 403
+server verify authorized 200
+metrics hk_secret_redactions_total{kind="token"} 2.0 hk_secret_redactions_total{kind="password"} 3.0 hk_secret_redactions_total{kind="cookie"} 2.0 hk_secret_redactions_total{kind="key"} 2.0 hk_chain_valid{chain="custody"} 1.0 hk_chain_valid{chain="audit"} 1.0

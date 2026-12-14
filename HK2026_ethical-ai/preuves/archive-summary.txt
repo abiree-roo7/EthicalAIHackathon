@@ -1,0 +1,8 @@
+Max replication delay at sample time (includes test outages and N1 replacements) {'sec': Decimal('463.044460')}
+Max delay for 500-event batches, excluding subsequent N1 repairs {'sec': Decimal('2.201330')}
+distinct batches 500 events {'n': 121}
+incident sources [{'src': 'n2', 'n': 4}]
+pending []
+hot row consistency {'n': 0}
+objects held [('n1', 835), ('n2', 835), ('n3', 835)]
+manifests held [('n2', 835), ('n3', 835)]

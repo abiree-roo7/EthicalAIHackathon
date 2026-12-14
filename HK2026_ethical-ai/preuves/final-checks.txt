@@ -1,0 +1,8 @@
+Existing volume with 001 upgraded ('evidence_index', 'archive_stage', 'replication_jobs')
+deferred FKs 2
+all batches {'batches': 835, 'expected': 61529, 'hot': 61529, 'indexed': 61529, 'replicated': 835, 'staged': 0}
+Unresolved incidents {'n': 0}
+Storage status 200
+Retry preserves protected version True
+Conflicting retry rejected, pinned version still valid True
+Integrity max observed age over 17 samples (seconds) 4.386

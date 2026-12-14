@@ -1,0 +1,9 @@
+100 distinct individual signed IDs: {202: 100}
+one simultaneous ID times 12: {409: 11, 202: 1}
+replay storage {'n': 1, 'logs': 2, 'refused': 11}
+replica pending queue drained within seconds after last request 0.132
+custody chain {'n': 826, 'parents': 826, 'entries': 826}
+stored chain recomputed 826
+audit independently recomputed 56
+max replication time s since transaction start 2.015
+hot events on duplicate batch checked above

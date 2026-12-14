@@ -1,0 +1,42 @@
+[
+  {
+    "file": "01-normal-batch.json",
+    "expected": 202,
+    "observed": 202
+  },
+  {
+    "file": "02-mixed-security-batch.json",
+    "expected": 202,
+    "observed": 202
+  },
+  {
+    "file": "03-secret-leak-batch.json",
+    "expected": 202,
+    "observed": 202
+  },
+  {
+    "file": "04-invalid-signature-batch.json",
+    "expected": 403,
+    "observed": 403
+  },
+  {
+    "file": "05-replay-first.json",
+    "expected": 202,
+    "observed": 202
+  },
+  {
+    "file": "06-replay-copy.json",
+    "expected": 409,
+    "observed": 409
+  },
+  {
+    "file": "07-insufficient-pow-batch.json",
+    "expected": 429,
+    "observed": 429
+  },
+  {
+    "file": "08-clock-skew-future.json",
+    "expected": 422,
+    "observed": 422
+  }
+]

@@ -1,0 +1,10 @@
+Role isolated from keys, raw event table, archive staging, jobs and evidence index
+war-room SQL checked 4
+00-synthese SQL checked 0
+A-charge-normale SQL checked 0
+B-mur-ddos SQL checked 1
+C-pirate-silencieux SQL checked 2
+D-homme-du-milieu SQL checked 1
+F-perte-archive SQL checked 0
+G-piege-ethique SQL checked 1
+dashboard SQL total 9
