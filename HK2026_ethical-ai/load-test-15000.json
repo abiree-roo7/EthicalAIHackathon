@@ -1,0 +1,28 @@
+{
+  "tool": "hk2026_generator load",
+  "url": "http://localhost:19443/ingest/batch",
+  "target_events_per_second": 15000,
+  "achieved_events_per_second": 1009.1,
+  "batch_size": 500,
+  "batches_sent": 1800,
+  "duration_seconds": 114.952,
+  "status_counts": {
+    "202": 232,
+    "422": 1568
+  },
+  "client_latency_ms": {
+    "p50": 7141.93,
+    "p95": 8826.18,
+    "p99": 9161.23,
+    "max": 9407.67
+  },
+  "note": "Latence client = r\u00e9seau local + API. Le jury compare \u00e0 hk_ingestion_seconds c\u00f4t\u00e9 serveur.",
+  "server_ingestion": {
+    "samples": 232,
+    "samples_at_or_below_50ms": 0,
+    "p99_estimate_ms": null,
+    "p99_within_50ms": false
+  },
+  "benchmark_pass": false,
+  "generator_exit_code": 0
+}

@@ -27,6 +27,20 @@ grafana/grafana:12.1.0 hk2026/grafana:12.1.0
 IMAGES
 
 "${docker_command[@]}" compose build --pull=false
+"${docker_command[@]}" compose up -d --pull never --wait hot
+"${docker_command[@]}" compose exec -T hot sh -ec '
+    ready=false
+    for attempt in $(seq 1 30); do
+        if pg_isready -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" >/dev/null; then
+            ready=true
+            break
+        fi
+        sleep 1
+    done
+    [ "$ready" = true ]
+    export PGPASSWORD="$POSTGRES_PASSWORD"
+    psql -X -h 127.0.0.1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -f /docker-entrypoint-initdb.d/003_defer_custody_references.sql
+'
 "${docker_command[@]}" compose up -d --pull never
 "${docker_command[@]}" compose ps -a
 

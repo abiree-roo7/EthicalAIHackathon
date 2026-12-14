@@ -1,9 +1,10 @@
 """Public batch contract and ordered admission checks."""
 
+import hashlib
 import re
 import time
 from collections import deque
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -101,36 +102,38 @@ class RateWindow:
         return difficulty
 
 
-def validate(raw, difficulty, fingerprint, metrics):
+def validate(raw, difficulty, fingerprint, metrics, received_at):
     try:
         batch = Batch.model_validate(raw)
     except ValidationError:
-        return "structure"
+        return "structure", None
     try:
         for field in (batch.source_module, batch.pow_challenge):
             field.encode("utf-8")
         if "\x00" in batch.source_module:
-            return "structure"
+            return "structure", None
         valid_pow = hklib.pow_ok(batch.pow_challenge, batch.payload_hash, batch.pow_nonce, difficulty)
     except UnicodeError:
-        return "structure"
+        return "structure", None
     metrics.pow_validations.labels(result="accepted" if valid_pow else "rejected").inc()
     if not valid_pow:
-        return "pow"
+        return "pow", None
     try:
-        digest = hklib.payload_hash(raw["logs"])
+        encoded_events = [hklib.canonical_json(event) for event in raw["logs"]]
+        canonical_logs = b"[" + b",".join(encoded_events) + b"]"
+        digest = hklib.sha256_hex(canonical_logs)
     except UnicodeError:
-        return "structure"
+        return "structure", None
     if digest != batch.payload_hash:
-        return "hash"
+        return "hash", None
     try:
         if hklib.key_fingerprint(batch.public_key) != fingerprint:
-            return "key"
+            return "key", None
         key = hklib.load_public_key(batch.public_key)
     except ValueError:
-        return "key"
-    if not hklib.verify_signature(key, raw["logs"], batch.signature):
-        return "signature"
-    if abs((datetime.now(timezone.utc) - timestamp(batch.created_at)).total_seconds()) >= 120:
-        return "clock"
-    return None
+        return "key", None
+    if not hklib.verify_canonical_signature(key, canonical_logs, batch.signature):
+        return "signature", None
+    if abs((received_at - timestamp(batch.created_at)).total_seconds()) >= 120:
+        return "clock", None
+    return None, [hashlib.sha256(event).digest() for event in encoded_events]

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chronique de confiance</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script>
+</head>
+<body>
+<header><div><h1>Chronique de confiance</h1><p>Log integrity and forensic evidence</p></div>
+<nav><a href="http://127.0.0.1:19300">Grafana</a><a href="http://127.0.0.1:19443/docs">API docs</a></nav></header>
+<main>
+<section aria-labelledby="overview"><div class="section-head"><h2 id="overview">System overview</h2><button id="refresh" type="button">Refresh</button></div>
+<p id="connection" role="status">Checking the backend…</p><div id="services" class="cards"></div>
+<div class="table-wrap"><table><caption>Archive replicas</caption><thead><tr><th>Replica</th><th>Status</th><th>Objects</th><th>Size</th><th>Lag</th><th>Retention mode</th></tr></thead><tbody id="archives"></tbody></table></div>
+<p id="integrity"></p></section>
+<section aria-labelledby="search-title"><h2 id="search-title">Forensic search</h2>
+<form id="search"><label>Log ID, batch ID, pseudonymized IP, or hash<input name="q" required></label>
+<div class="fields"><label>Case ID<input name="case" required></label><label>Reason<input name="reason" minlength="20" maxlength="300" required></label></div>
+<details><summary>Optional decryption approvals</summary><div class="fields"><label>Approval A<input type="password" name="a" autocomplete="off"></label><label>Approval B<input type="password" name="b" autocomplete="off"></label></div></details>
+<div class="fields"><label>Page<input name="page" type="number" min="1" max="5" value="1"></label><button type="submit">Search evidence</button></div></form>
+<div id="evidence" role="status"></div></section>
+<div class="columns">
+<section><h2>Ingest a signed batch</h2><form id="ingest"><label>Signed JSON file<input name="batch" type="file" accept=".json,application/json" required></label><button>Submit batch</button></form><pre id="ingest-result" role="status" hidden></pre></section>
+<section><h2>Integrity verification</h2><form id="verify"><label>Jury token<input name="token" type="password" autocomplete="off" required></label><button>Run verification</button></form><pre id="verify-result" role="status" hidden></pre></section>
+</div>
+<div class="columns">
+<section><h2>Subject privacy</h2><form id="privacy"><label>Subject ID<input name="subject" required></label><button name="operation" value="status">Check status</button>
+<details><summary>Crypto-erasure</summary><p>Erasure permanently destroys the subject’s decryption key.</p><label>Jury token<input name="token" type="password" autocomplete="off"></label><div class="fields"><label>Approval A<input name="a" type="password" autocomplete="off"></label><label>Approval B<input name="b" type="password" autocomplete="off"></label></div><button class="danger" name="operation" value="erase">Erase subject key</button></details></form><pre id="privacy-result" role="status" hidden></pre></section>
+<section><h2>Access audit</h2><form id="audit"><div class="fields"><label>Action filter<input name="action"></label><label>Result filter<input name="result"></label></div><div class="fields"><label>Page<input name="page" type="number" min="1" value="1"></label><button>Load audit entries</button></div></form><pre id="audit-result" role="status" hidden></pre></section>
+</div>
+</main></body></html>

@@ -43,14 +43,19 @@ class Privacy:
     def subject_cipher(self, subject, wrapped):
         return AESGCM(unseal(self.master, bytes(wrapped), subject.encode()))
 
-    def protect(self, event, cipher, context, metrics):
+    def protect(self, event, cipher, context, metrics, redactions):
         kinds = set()
         for field in ("free_text", "action", "source_node", "actor", "subject_id", "src_ip", "dst_ip"):
-            for kind, rule in SECRET_RULES.items():
-                matches = len(rule.findall(event[field]))
-                if matches:
-                    kinds.add(kind)
-                    metrics.secret_redactions.labels(kind=kind).inc(matches)
+            value = event[field]
+            findings = redactions.get(value)
+            if findings is None:
+                findings = redactions[value] = tuple(
+                    (kind, count) for kind, rule in SECRET_RULES.items()
+                    if (count := len(rule.findall(value)))
+                )
+            for kind, count in findings:
+                kinds.add(kind)
+                metrics.secret_redactions.labels(kind=kind).inc(count)
         # Unstructured input can hide a secret without a recognizable marker.
         # Retain only the structured, validated identifiers in the encrypted payload.
         personal = {}

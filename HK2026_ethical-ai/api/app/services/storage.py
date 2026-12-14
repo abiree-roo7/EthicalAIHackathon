@@ -43,10 +43,12 @@ class Storage:
                 jobs = await cur.fetchall()
         self.metrics.replication_pending.labels(node=node).set(count)
         self.metrics.replication_lag.labels(node=node).set((now() - oldest).total_seconds() if oldest else 0)
-        for start in range(0, len(jobs), 8):
-            results = await asyncio.gather(*(self._copy(node, job) for job in jobs[start:start + 8]))
-            if not any(results):
+        for start in range(0, len(jobs), 16):
+            results = await asyncio.gather(*(self._copy(node, job) for job in jobs[start:start + 16]))
+            completed = [result for result in results if result is not None]
+            if not completed:
                 break
+            await self._complete_replication(node, completed)
 
     async def _copy(self, node, job):
         batch = job["batch_id"]
@@ -60,19 +62,25 @@ class Storage:
                 await self.archive.put(node, f"manifests/{batch}.json", hklib.canonical_json(manifest))
         except Exception:
             self.metrics.replication_writes.labels(node=node, result="failed").inc()
-            return False
-        info = {"key": key, "version_id": version, "sha256": job["archive_sha256"], "synced_at": stamp(now())}
+            return None
+        return batch, {"key": key, "version_id": version, "sha256": job["archive_sha256"], "synced_at": stamp(now())}
+
+    async def _complete_replication(self, node, completed):
+        # Update custody in a consistent order so workers can finalize overlapping replicas safely.
+        ordered = sorted(completed)
+        batches = [batch for batch, _ in ordered]
         async with self.pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.executemany(
+                    "UPDATE custody SET storage=storage || %s WHERE batch_id=%s",
+                    [(Jsonb({node: info}), batch) for batch, info in ordered],
+                )
+            await conn.execute("DELETE FROM replication_jobs WHERE node=%s AND batch_id=ANY(%s)", (node, batches))
             await conn.execute(
-                "UPDATE custody SET storage=storage || %s WHERE batch_id=%s", (Jsonb({node: info}), batch),
+                """DELETE FROM archive_stage s WHERE s.batch_id=ANY(%s)
+                   AND NOT EXISTS(SELECT 1 FROM replication_jobs j WHERE j.batch_id=s.batch_id)""", (batches,),
             )
-            await conn.execute("DELETE FROM replication_jobs WHERE node=%s AND batch_id=%s", (node, batch))
-            await conn.execute(
-                """DELETE FROM archive_stage WHERE batch_id=%s
-                   AND NOT EXISTS(SELECT 1 FROM replication_jobs WHERE batch_id=%s)""", (batch, batch),
-            )
-        self.metrics.replication_writes.labels(node=node, result="ok").inc()
-        return True
+        self.metrics.replication_writes.labels(node=node, result="ok").inc(len(ordered))
 
     async def watch(self, interval):
         while True:
@@ -93,7 +101,10 @@ class Storage:
                     )
                     rows = await cur.fetchall()
             for offset in range(0, len(rows), 16):
-                await asyncio.gather(*(self._verify_one(row) for row in rows[offset:offset + 16]))
+                verified = []
+                await asyncio.gather(*(self._verify_one(row, verified) for row in rows[offset:offset + 16]))
+                if verified:
+                    await self._record_verified(verified)
             async with self.pool.connection() as conn:
                 for chain in ("custody", "audit"):
                     self.metrics.chain_valid.labels(chain=chain).set(int(await check_chain(conn, chain)))
@@ -101,7 +112,22 @@ class Storage:
             self.metrics.integrity_last_verification.set(time.time())
             self.metrics.integrity_verification_seconds.observe(time.monotonic() - start)
 
-    async def _verify_one(self, row):
+    async def _record_verified(self, batches):
+        async with self.pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.executemany(
+                    """UPDATE custody SET last_verified_at=now(),
+                       integrity_status=CASE WHEN integrity_status='restored' THEN 'restored' ELSE 'valid' END
+                       WHERE batch_id=%s""", [(batch,) for batch in sorted(batches)],
+                )
+            rows = await (await conn.execute(
+                """SELECT batch_id FROM integrity_incidents
+                   WHERE batch_id=ANY(%s) AND node='n1' AND status='open' ORDER BY batch_id""", (batches,),
+            )).fetchall()
+            for (batch,) in rows:
+                await self._close_incident(conn, batch)
+
+    async def _verify_one(self, row, verified=None):
         batch = row["batch_id"]
         key = row["storage"]["n1"]["key"]
         expected = row["archive_sha256"]
@@ -114,15 +140,13 @@ class Storage:
         except Exception:
             return
         self.metrics.integrity_objects_verified.inc()
+        if found == expected:
+            if verified is None:
+                await self._record_verified([batch])
+            else:
+                verified.append(batch)
+            return
         async with self.pool.connection() as conn:
-            if found == expected:
-                await conn.execute(
-                    """UPDATE custody SET last_verified_at=now(),
-                       integrity_status=CASE WHEN integrity_status='restored' THEN 'restored' ELSE 'valid' END
-                       WHERE batch_id=%s""", (batch,),
-                )
-                await self._close_incident(conn, batch)
-                return
             incident = await (await conn.execute(
                 """INSERT INTO integrity_incidents(batch_id,node,object_key,expected_sha256,found_sha256)
                    VALUES (%s,'n1',%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id""", (batch, key, expected, found),

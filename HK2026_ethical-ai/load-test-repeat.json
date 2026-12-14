@@ -1,0 +1,59 @@
+{
+  "target_events_per_second": 15000,
+  "target_seconds": 60,
+  "batches_sent": 1800,
+  "elapsed_seconds": 667.776,
+  "accepted_events_per_second": 1076.7,
+  "http_statuses": {
+    "202": 1438,
+    "0": 362
+  },
+  "rejection_causes": {
+    "structure": 0,
+    "pow": 0,
+    "hash": 0,
+    "key": 0,
+    "signature": 0,
+    "clock": 0,
+    "replay": 0
+  },
+  "accepted_client_p99_ms": 14891.71,
+  "ingestion_phase_latency": {
+    "admission": {
+      "samples": 1800,
+      "mean_ms": 49.39
+    },
+    "connection_wait": {
+      "samples": 1800,
+      "mean_ms": 8132.26
+    },
+    "subject_keys": {
+      "samples": 1800,
+      "mean_ms": 45.72
+    },
+    "event_copy": {
+      "samples": 1800,
+      "mean_ms": 257.21
+    },
+    "evidence_copy": {
+      "samples": 1800,
+      "mean_ms": 501.24
+    },
+    "custody_lock": {
+      "samples": 1800,
+      "mean_ms": 1972.75
+    },
+    "commit": {
+      "samples": 1800,
+      "mean_ms": 204.59
+    }
+  },
+  "server_samples": 1800,
+  "server_samples_within_50ms": 0,
+  "server_p99_within_50ms": false,
+  "target_met": false,
+  "health_samples_during_preparation_and_load": {
+    "200": 5,
+    "503": 26
+  }
+}

@@ -61,6 +61,10 @@ class metrics:  # noqa: N801 - simple espace de noms
     ingestion_seconds = Histogram(
         "hk_ingestion_seconds", "Réception complète -> écriture durable Hot",
         buckets=(0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.25, 0.5, 1.0, 2.5))
+    ingestion_phase_seconds = Histogram(
+        "hk_ingestion_phase_seconds", "Ingestion phase latency", ["phase"],
+        buckets=(0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10),
+    )
     pow_validations = Counter("hk_pow_validations_total", "Contrôles de preuve de travail", ["result"])
     pow_difficulty = Gauge("hk_pow_difficulty", "Difficulté PoW exigée (bits)")
     replication_lag = Gauge("hk_replication_lag_seconds", "Retard de réplication", ["node"])
@@ -204,7 +208,9 @@ async def lifespan(app: FastAPI):
     state.health = {node: {"status": "unhealthy"} for node in ("hot", *NODES)}
     state.window = RateWindow(metrics)
     state.ingestion = Ingestion(state.db, privacy, settings, metrics)
-    state.storage = Storage(state.db, archive, metrics)
+    state.background_db = AsyncConnectionPool(settings.db_dsn, min_size=1, max_size=4, open=False)
+    await state.background_db.open(wait=False)
+    state.storage = Storage(state.background_db, archive, metrics)
     state.forensics = Forensics(state.db, archive, privacy, settings, metrics)
     watchers = [
         asyncio.create_task(storage_watch(app)),
@@ -219,6 +225,7 @@ async def lifespan(app: FastAPI):
         for watcher in watchers:
             watcher.cancel()
         await asyncio.gather(*watchers, return_exceptions=True)
+        await state.background_db.close()
         await state.db.close()
 
 
@@ -272,6 +279,7 @@ async def ingest_batch(request: Request):
     state = request.app.state
     started = time.perf_counter()
     raw = None
+    received_at = now()
     body = bytearray()
     try:
         async for chunk in request.stream():
@@ -279,6 +287,7 @@ async def ingest_batch(request: Request):
                 break
             body.extend(chunk)
         else:
+            received_at = now()
             raw = json.loads(body)
     except (ValueError, UnicodeError, RecursionError):
         pass
@@ -286,11 +295,12 @@ async def ingest_batch(request: Request):
     count = len(logs) if isinstance(logs, list) else 0
     metrics.logs_received.inc(count)
     difficulty = state.window.update(count)
-    cause = validate(raw, difficulty, state.settings.generator_key_fingerprint, metrics)
+    with metrics.ingestion_phase_seconds.labels(phase="admission").time():
+        cause, leaves = validate(raw, difficulty, state.settings.generator_key_fingerprint, metrics, received_at)
     if cause is None:
         for attempt in range(3):
             try:
-                accepted = await state.ingestion.accept(raw, difficulty)
+                accepted = await state.ingestion.accept(raw, difficulty, leaves)
                 break
             except (DeadlockDetected, SerializationFailure):
                 if attempt == 2:

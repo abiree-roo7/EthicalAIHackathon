@@ -1,0 +1,12 @@
+*{box-sizing:border-box} :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#10141c;color:#ecf1fb;line-height:1.5}
+body{margin:0} header,main{max-width:1160px;margin:auto;padding:1.5rem} header,.section-head{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+header{padding-top:2.5rem} nav{display:flex;gap:1.2rem} a{color:#a4d6ff} h1,h2,p{margin:0 0 .6rem} h1{font-size:clamp(1.7rem,4vw,2.7rem);line-height:1.1} h2{font-size:1.2rem}
+p,caption,th{color:#aebbd0} section{padding:1.25rem;background:#182130;border:1px solid #304058;border-radius:12px;margin-bottom:1rem;min-width:0}
+.cards,.columns,.fields{display:grid;gap:1rem}.cards{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));margin:1rem 0}.columns,.fields{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}.columns{align-items:stretch}
+.card{background:#111927;border:1px solid #304058;border-radius:8px;padding:.8rem}.card strong,.card small{display:block}.good{color:#89e3ba}.bad{color:#ffacaf}
+label{display:grid;gap:.3rem;color:#d4dfef} input,button{font:inherit;min-width:0;border-radius:7px;padding:.55rem .7rem;border:1px solid #465b78} input{background:#111927;color:inherit} button{background:#b8d9ff;color:#10243a;cursor:pointer;font-weight:650;width:fit-content} button.danger{background:#ffc1c4;color:#401517}
+form{display:grid;gap:.7rem} summary{cursor:pointer;color:#a4d6ff} details>.fields,details>label,details>button,details>p{margin-top:.6rem}
+.table-wrap{overflow:auto} table{width:100%;border-collapse:collapse;margin-bottom:.9rem} caption{text-align:left;margin-bottom:.4rem} th,td{text-align:left;padding:.5rem;border-bottom:1px solid #304058;white-space:nowrap}
+pre{max-height:22rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#101722;padding:.75rem;border-radius:6px}
+#evidence{margin-top:1rem} #evidence article{border-top:1px solid #304058;padding:.8rem 0} #evidence h3{margin:0;overflow-wrap:anywhere;font-size:1rem}
+@media(max-width:680px){.columns,.fields{grid-template-columns:1fr}header,main{padding:1rem}section{padding:1rem}}

@@ -8,4 +8,7 @@ data/
 tmp/
 *.log
 PUBLIC_VALIDATION_REPORT.json
-
+.python-deps/
+node_modules/
+PREFLIGHT_REPORT.json
+PREFLIGHT_CLEAN_REPORT.json
