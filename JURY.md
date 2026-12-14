@@ -6,7 +6,7 @@
 
 ## Démonstration sous Windows CMD
 
-Depuis la racine du dépôt sur une installation DEV avec les images du kit, conserver le fichier `.env` et les volumes de l’équipe. Le script lance les services puis injecte les huit cas DEV sur localhost. Si la pile de cette branche est déjà à jour et active, omettre `--start`.
+Depuis la racine du dépôt sur une installation DEV avec les images du kit, conserver le fichier `.env` et les volumes de l’équipe. Le script lance les services puis injecte les huit cas DEV sur localhost. Si les services sont déjà à jour et actifs, omettre `--start`.
 
 ```cmd
 python phase1_check.py --start --corpus

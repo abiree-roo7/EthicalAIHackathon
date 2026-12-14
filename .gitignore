@@ -4,3 +4,11 @@ HK2026_*.sha256
 load-test-fresh.json
 **/__pycache__/
 **/.pytest_cache/
+.env
+.venv/
+*.py[cod]
+node_modules/
+.DS_Store
+/kit-test.json
+/live.json
+/preflight-final.json

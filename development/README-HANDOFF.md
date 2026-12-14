@@ -1,9 +1,0 @@
-# Codex handoff — HK 2026 Chronique de confiance
-
-Continue in HK2026_ethical-ai. Read its README and PREUVES.md, the repository plan, and the original kit's subject and contracts. Copy the complete app directory including vendor/wheels, migrations, Compose and monitoring. The app directory was untracked, so a plain clone may omit it. Skip node_modules, caches and secret .env files. Recover the original Phase 1 HK_2026 kit from repository history or the organizer. The previous working tree showed the kit as tracked deletions.
-
-Use Docker Compose on Linux x86-64 with at least 10 GB free before downloads. Create .env from .env.example with fresh local secrets and retain the DEV generator public key and fingerprint. Run bash start-online.sh for development. It uses a public GHCR MinIO build. Use the official offline image bundle for jury validation.
-
-The Python 3.12 FastAPI app implements signed-batch admission, replay protection, sanitized PostgreSQL writes, Merkle and custody proofs, durable replication across three MinIO nodes, integrity repair, audited forensics and crypto-erasure. Start at api/app/main.py and inspect the domain, services and adapters packages. Python compilation and route loading passed. Docker built the app image. PostgreSQL could not create pg_wal on the old machine's full root filesystem, so full-stack health and performance remain unverified.
-
-First reach healthy at /health. Then run the kit vectors, generator, public validator and contract checks. Verify persistence, replicas, repair, recovery, forensics and erasure. Decrypted forensic content currently retains only validated IP fields, so check that choice against the subject. Measure throughput and latency, record actual results in PREUVES.md, run final preflight and test a fresh offline startup before submission.
