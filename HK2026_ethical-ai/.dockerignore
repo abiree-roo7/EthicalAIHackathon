@@ -10,3 +10,5 @@ evidence/
 docs/
 tests/
 *.log
+
+node_modules/

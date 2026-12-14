@@ -4,20 +4,24 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from minio import Minio
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
+from psycopg.conninfo import make_conninfo
 from psycopg.errors import DeadlockDetected, SerializationFailure
 from psycopg_pool import AsyncConnectionPool
 from urllib3 import PoolManager, Timeout
 
+from . import hklib
 from .adapters.archive import Archive, BUCKET, NODES
 from .adapters.database import now, stamp
 from .domain.ingestion import CODES, RateWindow, validate
@@ -26,6 +30,7 @@ from .services.forensics import Forensics, authorization
 from .services.ingest import Ingestion
 from .services.storage import Storage
 
+logger = logging.getLogger(__name__)
 
 
 # --- configuration (noms imposés par le jury) -----------------------------------
@@ -39,9 +44,9 @@ class Settings:
     approval_b: str = field(default_factory=lambda: os.environ.get("HK_APPROVAL_B", ""))
     hmac_key: str = field(default_factory=lambda: os.environ.get("HK_HMAC_KEY", ""))
     master_key: str = field(default_factory=lambda: os.environ.get("HK_MASTER_KEY", ""))
-    db_dsn: str = field(default_factory=lambda: (
-        f"host=hot dbname={os.environ.get('HK_DB_NAME', 'hk2026')} user={os.environ.get('HK_DB_USER', 'hk2026')} "
-        f"password={os.environ.get('HK_DB_PASSWORD', '')}"))
+    db_dsn: str = field(default_factory=lambda: make_conninfo(
+        host="hot", dbname=os.environ.get("HK_DB_NAME", "hk2026"),
+        user=os.environ.get("HK_DB_USER", "hk2026"), password=os.environ.get("HK_DB_PASSWORD", "")))
     minio_user: str = field(default_factory=lambda: os.environ.get("HK_MINIO_ROOT_USER", ""))
     minio_password: str = field(default_factory=lambda: os.environ.get("HK_MINIO_ROOT_PASSWORD", ""))
     hot_retention_hours: int = field(default_factory=lambda: int(os.environ.get("HK_HOT_RETENTION_HOURS", "24")))
@@ -113,6 +118,7 @@ def _init_label_sets() -> None:
         metrics.replication_lag.labels(node=node).set(0)
         metrics.storage_healthy.labels(node=node).set(0)
     metrics.restorations.labels(source="n2", target="n1")
+    metrics.restorations.labels(source="n3", target="n1")
     for kind in ("token", "password", "cookie", "key"):
         metrics.secret_redactions.labels(kind=kind)
     for result in ("success", "failed"):
@@ -143,7 +149,7 @@ def _init_label_sets() -> None:
 async def check_hot(app: FastAPI) -> dict:
     start = time.perf_counter()
     try:
-        async with app.state.db.connection(timeout=2) as conn:
+        async with app.state.probes.connection(timeout=0.75) as conn:
             await conn.execute("SELECT 1")
         return {"status": "healthy", "latency_ms": round((time.perf_counter() - start) * 1000, 2)}
     except Exception as exc:  # noqa: BLE001
@@ -173,7 +179,7 @@ async def db_watch(app: FastAPI) -> None:
     """Toutes les 10 s : quelques compteurs lus directement en base pour le tableau de bord."""
     while True:
         try:
-            async with app.state.db.connection(timeout=2) as conn:
+            async with app.state.background_db.connection(timeout=2) as conn:
                 cur = await conn.execute(
                     "SELECT (SELECT count(*) FROM custody),"
                     " (SELECT count(*) FROM subject_keys WHERE destroyed_at IS NULL),"
@@ -189,9 +195,33 @@ async def db_watch(app: FastAPI) -> None:
         await asyncio.sleep(10)
 
 
+async def expire_hot(pool, hours):
+    # Drop entire expired chunks, then clean the partial chunk at the retention boundary.
+    horizon = timedelta(hours=max(1, min(24, hours)))
+    async with pool.connection() as conn:
+        await conn.execute("SELECT drop_chunks('events', older_than => %s::interval)", (horizon,))
+    async with pool.connection() as conn:
+        await conn.execute("DELETE FROM events WHERE received_at < now() - %s::interval", (horizon,))
+
+
+async def retention_watch(state):
+    while True:
+        try:
+            await expire_hot(state.background_db, state.settings.hot_retention_hours)
+        except Exception as exc:
+            logger.warning("Hot retention retry in 60s (%s)", type(exc).__name__)
+        await asyncio.sleep(60)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = Settings()
+    if not all((settings.hmac_key, settings.master_key, settings.generator_key_fingerprint,
+                settings.jury_token, settings.approval_a, settings.approval_b)):
+        raise RuntimeError("Incomplete HK security configuration")
+    if hklib.key_fingerprint(settings.generator_public_key_b64) != settings.generator_key_fingerprint:
+        raise RuntimeError("Generator public key and fingerprint disagree")
+    app.state.trusted_key = hklib.load_public_key(settings.generator_public_key_b64)
     app.state.settings = settings
     app.state.db = AsyncConnectionPool(settings.db_dsn, min_size=2, max_size=10, open=False)
     await app.state.db.open(wait=False)
@@ -203,6 +233,10 @@ async def lifespan(app: FastAPI):
     }
     _init_label_sets()
     state = app.state
+    state.probes = AsyncConnectionPool(settings.db_dsn, min_size=1, max_size=1, open=False)
+    await state.probes.open(wait=False)
+    state.cpu = ThreadPoolExecutor(max_workers=2, thread_name_prefix="ingest")
+    state.slots = asyncio.Semaphore(8)
     archive = Archive(state.minio)
     privacy = Privacy(settings)
     state.health = {node: {"status": "unhealthy"} for node in ("hot", *NODES)}
@@ -215,6 +249,7 @@ async def lifespan(app: FastAPI):
     watchers = [
         asyncio.create_task(storage_watch(app)),
         asyncio.create_task(db_watch(app)),
+        asyncio.create_task(retention_watch(state)),
         asyncio.create_task(window_watch(state.window)),
         asyncio.create_task(state.storage.watch(max(1, min(10, settings.integrity_interval_s)))),
         *(asyncio.create_task(state.storage.replicate(node)) for node in NODES),
@@ -225,6 +260,8 @@ async def lifespan(app: FastAPI):
         for watcher in watchers:
             watcher.cancel()
         await asyncio.gather(*watchers, return_exceptions=True)
+        state.cpu.shutdown(wait=True, cancel_futures=True)
+        await state.probes.close()
         await state.background_db.close()
         await state.db.close()
 
@@ -274,42 +311,60 @@ async def prometheus_metrics():
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
+def admit(state, raw, difficulty, received_at):
+    with metrics.ingestion_phase_seconds.labels(phase="admission").time():
+        cause, leaves = validate(raw, difficulty, state.settings.generator_key_fingerprint, metrics,
+                                 received_at, state.trusted_key)
+    if cause:
+        return cause, None
+    with metrics.ingestion_phase_seconds.labels(phase="prepare").time():
+        return None, state.ingestion.prepare(raw, leaves)
+
+
 @app.post("/ingest/batch")
 async def ingest_batch(request: Request):
     state = request.app.state
-    started = time.perf_counter()
     raw = None
-    received_at = now()
     body = bytearray()
     try:
-        async for chunk in request.stream():
-            if len(body) + len(chunk) > 20 * 1024 * 1024:
-                break
-            body.extend(chunk)
-        else:
-            received_at = now()
-            raw = json.loads(body)
-    except (ValueError, UnicodeError, RecursionError):
+        async with asyncio.timeout(8):
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > 20 * 1024 * 1024:
+                    break
+                body.extend(chunk)
+            else:
+                started = time.perf_counter()
+                received_at = now()
+                raw = json.loads(body)
+    except (ValueError, RecursionError, TimeoutError):
         pass
+    del body
     logs = raw.get("logs") if isinstance(raw, dict) else None
     count = len(logs) if isinstance(logs, list) else 0
     metrics.logs_received.inc(count)
+    # One event loop owns the sliding window, including refused events and this request.
     difficulty = state.window.update(count)
-    with metrics.ingestion_phase_seconds.labels(phase="admission").time():
-        cause, leaves = validate(raw, difficulty, state.settings.generator_key_fingerprint, metrics, received_at)
-    if cause is None:
-        for attempt in range(3):
-            try:
-                accepted = await state.ingestion.accept(raw, difficulty, leaves)
-                break
-            except (DeadlockDetected, SerializationFailure):
-                if attempt == 2:
-                    raise
-                await asyncio.sleep(0.01 * (attempt + 1))
-        if accepted:
-            metrics.ingestion_seconds.observe(time.perf_counter() - started)
-            return JSONResponse({"batch_id": raw["batch_id"], "accepted": count}, status_code=202)
-        cause = "replay"
+    cause = "structure"
+    if isinstance(raw, dict):
+        async with state.slots:
+            if count >= 32:
+                cause, prepared = await asyncio.get_running_loop().run_in_executor(
+                    state.cpu, admit, state, raw, difficulty, received_at)
+            else:
+                cause, prepared = admit(state, raw, difficulty, received_at)
+            if cause is None:
+                for attempt in range(3):
+                    try:
+                        accepted = await state.ingestion.accept(raw, difficulty, prepared)
+                        break
+                    except (DeadlockDetected, SerializationFailure):
+                        if attempt == 2:
+                            raise
+                        await asyncio.sleep(0.01 * (attempt + 1))
+                if accepted:
+                    metrics.ingestion_seconds.observe(time.perf_counter() - started)
+                    return JSONResponse({"batch_id": raw["batch_id"], "accepted": count}, status_code=202)
+                cause = "replay"
     await state.ingestion.reject(raw, request.client.host if request.client else "", cause)
     return JSONResponse({"detail": cause}, status_code=CODES[cause])
 
@@ -330,13 +385,13 @@ async def integrity_verify(request: Request):
     state = request.app.state
     if not authorization(request.headers, state.settings):
         raise HTTPException(403, "Jury authorization required")
-    await state.storage.verify()
+    await state.storage.verify(full=True)
     return await state.storage.status()
 
 
 @app.get("/forensics/search")
-async def forensics_search(request: Request, q: str = "", page: int = 1):
-    return await request.app.state.forensics.search(request.headers, q, page)
+async def forensics_search(request: Request, q: str = "", page: int = 1, limit: int = 100):
+    return await request.app.state.forensics.search(request.headers, q, page, limit)
 
 
 @app.post("/privacy/erase/{subject_id}")

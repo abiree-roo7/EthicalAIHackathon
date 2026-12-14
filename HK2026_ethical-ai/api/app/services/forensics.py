@@ -1,5 +1,6 @@
 """Case-bound forensic access and subject-key destruction."""
 
+import asyncio
 import base64
 import hmac
 import json
@@ -10,7 +11,7 @@ from fastapi import HTTPException
 from psycopg.rows import dict_row
 
 from .. import hklib
-from ..adapters.database import AUDIT_LOCK, audit, lock, stamp
+from ..adapters.database import AUDIT_LOCK, audit, check_chain, lock, stamp
 from ..domain.privacy import unseal
 
 PAGE_SIZE = 100
@@ -39,7 +40,7 @@ class Forensics:
         self.settings = settings
         self.metrics = metrics
 
-    async def search(self, headers, query, page):
+    async def search(self, headers, query, page, limit=PAGE_SIZE):
         role = headers.get("x-hk-role")
         case = headers.get("x-hk-case-id", "").strip()
         reason = headers.get("x-hk-reason", "").strip()
@@ -50,7 +51,7 @@ class Forensics:
             category = "case"
         elif not 20 <= len(reason) <= 300:
             category = "reason"
-        elif not 1 <= page <= EXPORT_LIMIT // PAGE_SIZE:
+        elif not 1 <= limit <= PAGE_SIZE or not 1 <= page <= EXPORT_LIMIT // limit:
             category = "export"
         case_ref = self.privacy.pseudo(case) if case else None
         reason_ref = self.privacy.pseudo(reason) if reason else None
@@ -74,7 +75,7 @@ class Forensics:
                     f"""SELECT c.*,e.log_id,e.leaf_index,e.leaf_hash,e.subject_pseudo
                         FROM evidence_index e JOIN custody c USING(batch_id)
                         WHERE {predicate} ORDER BY e.batch_id,e.leaf_index LIMIT %s OFFSET %s""",
-                    (*args, PAGE_SIZE, (page - 1) * PAGE_SIZE),
+                    (*args, limit, (page - 1) * limit),
                 )
                 rows = await cur.fetchall()
             exceeded = bool(rows) and (
@@ -96,24 +97,27 @@ class Forensics:
 
         bodies = {}
         if decrypt:
-            for row in rows:
-                if row["batch_id"] not in bodies:
-                    bodies[row["batch_id"]] = await self._body(row)
+            distinct = list({row["batch_id"]: row for row in rows}.values())
+            for offset in range(0, len(distinct), 8):
+                group = distinct[offset:offset + 8]
+                data = await asyncio.gather(*(self._body(row) for row in group))
+                bodies.update((row["batch_id"], body) for row, body in zip(group, data))
         results = []
         disclosed = 0
         async with self.pool.connection() as conn:
+            valid = await check_chain(conn, "custody")
             for row in rows:
                 content = "[MASKED]"
                 if decrypt and (body := bodies.get(row["batch_id"])):
                     content = await self._decrypt(conn, row, body)
                     disclosed += content not in {"[MASKED]", "[ERASED]"}
-                results.append(self._proof(query, row, content))
+                results.append(self._proof(query, row, content, valid))
             if disclosed:
                 await audit(conn, "forensic_decrypt", "allowed", role="investigator", case_id=case_ref,
                             reason=reason_ref, details={"count": disclosed})
         if disclosed:
             self.metrics.audit_entries.labels(action="forensic_decrypt", result="allowed").inc()
-        return {**results[0], "results": results, "page": page, "page_size": PAGE_SIZE}
+        return {**results[0], "results": results, "page": page, "page_size": limit}
 
     @staticmethod
     def _filter(query):
@@ -127,7 +131,8 @@ class Forensics:
         if re.fullmatch(r"[0-9a-f]{16}", query):
             return "(e.src_ip_pseudo=%s OR e.dst_ip_pseudo=%s)", (query, query)
         if re.fullmatch(r"[0-9a-f]{64}", query):
-            return "(e.leaf_hash=%s OR c.payload_hash=%s OR c.merkle_root=%s OR c.archive_sha256=%s)", (query,) * 4
+            return ("(e.leaf_hash=%s OR c.payload_hash=%s OR c.merkle_root=%s OR c.archive_sha256=%s "
+                    "OR c.current_hash=%s)"), (query,) * 5
         return "FALSE", ()
 
     async def _body(self, row):
@@ -135,7 +140,8 @@ class Forensics:
             if node not in row["storage"]:
                 continue
             try:
-                body = await self.archive.read(node, row["storage"][node]["key"])
+                receipt = row["storage"][node]
+                body = await self.archive.read(node, receipt["key"], receipt.get("version_id"))
                 if hklib.sha256_hex(body) == row["archive_sha256"]:
                     return json.loads(body)["logs"]
             except Exception:
@@ -163,7 +169,8 @@ class Forensics:
         context = f"{row['batch_id']}:{index}".encode()
         return unseal(cipher, base64.b64decode(encrypted), context).decode()
 
-    def _proof(self, query, row, content):
+    @staticmethod
+    def _proof(query, row, content, chain_valid):
         leaves = [bytes.fromhex(leaf) for leaf in row["leaves"]]
         siblings = hklib.merkle_proof(leaves, row["leaf_index"])
         root = row["merkle_root"]
@@ -175,7 +182,7 @@ class Forensics:
                              "valid": hklib.verify_merkle_proof(leaf, siblings, root)},
             "custody": {"batch_id": str(row["batch_id"]), "source_module": row["source_module"],
                         "received_at": stamp(row["received_at"]), "storage_nodes": sorted(row["storage"]),
-                        "chain_valid": self.metrics.chain_valid.labels(chain="custody")._value.get() == 1,
+                        "chain_valid": chain_valid,
                         "signature_valid": row["signature_valid"], "integrity_status": row["integrity_status"]},
         }
 
